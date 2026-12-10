@@ -1,8 +1,9 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import type Database from "better-sqlite3";
 import { z } from "zod";
 import {
   AuthError,
+  deleteAccount,
   deleteSession,
   loginUser,
   signupUser,
@@ -30,8 +31,16 @@ const loginSchema = z.object({
     .max(128, "Password must be at most 128 characters"),
 });
 
-export function createAuthRouter(db: Database.Database, isProd: boolean): Router {
+export function createAuthRouter(
+  db: Database.Database,
+  uploadDir: string,
+  isProd: boolean,
+  authLimiter?: RequestHandler,
+): Router {
   const router = Router();
+  if (authLimiter) {
+    router.use(authLimiter);
+  }
 
   router.post("/signup", async (req, res) => {
     const parsed = signupSchema.safeParse(req.body);
@@ -92,6 +101,12 @@ export function createAuthRouter(db: Database.Database, isProd: boolean): Router
 
   router.get("/me", requireUser(db), (req, res) => {
     res.status(200).json({ user: req.user });
+  });
+
+  router.delete("/account", requireUser(db), (req, res) => {
+    deleteAccount(db, uploadDir, req.userId!);
+    clearSessionCookie(res, isProd);
+    res.status(200).json({ ok: true });
   });
 
   return router;

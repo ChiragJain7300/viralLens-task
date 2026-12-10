@@ -144,6 +144,17 @@ export default function ChatPage() {
     setError(null);
   }
 
+  async function handleDeleteConversation(id: string) {
+    const res = await fetch(`/api/chat/conversations/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) return;
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (activeConvId === id) {
+      startNewChat();
+    }
+  }
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = question.trim();
@@ -249,17 +260,25 @@ export default function ChatPage() {
             ) : (
               <ul className="mt-2 space-y-1">
                 {conversations.map((c) => (
-                  <li key={c.id}>
+                  <li key={c.id} className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => void selectConversation(c.id)}
-                      className={`w-full truncate rounded-lg px-2.5 py-2 text-left text-sm ${
+                      className={`min-w-0 flex-1 truncate rounded-lg px-2.5 py-2 text-left text-sm ${
                         activeConvId === c.id
                           ? "bg-stone-100 font-medium text-stone-950"
                           : "text-stone-600 hover:bg-stone-50 hover:text-stone-900"
                       }`}
                     >
                       {c.title}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete conversation ${c.title}`}
+                      onClick={() => void handleDeleteConversation(c.id)}
+                      className="shrink-0 rounded-md px-2 py-1 text-xs text-stone-400 hover:bg-red-50 hover:text-red-700"
+                    >
+                      ×
                     </button>
                   </li>
                 ))}

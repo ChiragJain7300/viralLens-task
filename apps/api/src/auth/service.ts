@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import argon2 from "argon2";
 import type Database from "better-sqlite3";
 
@@ -131,4 +133,24 @@ export function getUserBySessionToken(
 export function deleteSession(db: Database.Database, rawToken: string): void {
   const sessionId = hashSessionToken(rawToken);
   db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+}
+
+/**
+ * Permanently deletes a user and all associated DB rows (sessions, documents,
+ * chunks, FTS5 entries, embeddings, conversations, messages via ON DELETE CASCADE)
+ * plus their upload directory on disk.
+ */
+export function deleteAccount(
+  db: Database.Database,
+  uploadDir: string,
+  userId: string,
+): boolean {
+  const result = db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+  if (result.changes === 0) return false;
+
+  fs.rmSync(path.join(uploadDir, userId), {
+    recursive: true,
+    force: true,
+  });
+  return true;
 }

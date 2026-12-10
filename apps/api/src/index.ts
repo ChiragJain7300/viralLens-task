@@ -12,6 +12,7 @@ const llmProvider = createLLMProvider(config);
 const app = createApp({
   db,
   uploadDir: config.UPLOAD_DIR,
+  webOrigin: config.WEB_ORIGIN,
   isProd: config.NODE_ENV === "production",
   embeddingProvider,
   llmProvider,

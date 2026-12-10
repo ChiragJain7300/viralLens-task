@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(28 25 23 / 0.45);
+}
