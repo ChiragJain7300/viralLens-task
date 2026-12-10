@@ -18,6 +18,12 @@ function l2Normalize(vec: number[]): number[] {
   return vec.map((v) => v / norm);
 }
 
+const MOCK_STOPWORDS = new Set([
+  "a", "an", "and", "are", "as", "at", "be", "by", "do", "does", "for", "from",
+  "how", "i", "in", "is", "it", "my", "of", "on", "or", "that", "the", "this",
+  "to", "was", "what", "when", "where", "which", "who", "with", "you", "your",
+]);
+
 /**
  * Deterministic hashed token/trigram embedding for offline tests and mock dev mode.
  * Produces real lexical similarity between overlapping texts without network calls.
@@ -29,11 +35,13 @@ export class MockEmbeddingProvider implements EmbeddingProvider {
   async embed(texts: string[]): Promise<number[][]> {
     return texts.map((text) => {
       const vec = new Array<number>(this.dims).fill(0);
-      const tokens = text
+      const rawTokens = text
         .toLowerCase()
         .replace(/[^a-z0-9\s]/g, " ")
         .split(/\s+/)
         .filter(Boolean);
+      const filtered = rawTokens.filter((t) => !MOCK_STOPWORDS.has(t));
+      const tokens = filtered.length > 0 ? filtered : rawTokens;
 
       const features: string[] = [];
       for (const tok of tokens) {
