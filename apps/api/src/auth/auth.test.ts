@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDatabase } from "../db/index.js";
@@ -11,7 +13,11 @@ function extractCookie(res: Response): string {
 
 describe("auth routes and user isolation", () => {
   const db = openDatabase(":memory:");
-  const app = createApp({ db, isProd: false });
+  const app = createApp({
+    db,
+    uploadDir: path.join(os.tmpdir(), "docvault-auth-test"),
+    isProd: false,
+  });
   let server: ReturnType<typeof app.listen>;
   let baseUrl: string;
 

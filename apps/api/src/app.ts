@@ -2,14 +2,15 @@ import express, { type NextFunction, type Request, type Response } from "express
 import cookieParser from "cookie-parser";
 import type Database from "better-sqlite3";
 import { createAuthRouter } from "./auth/routes.js";
-import { requireUser } from "./auth/middleware.js";
+import { createDocumentsRouter } from "./documents/routes.js";
 
 export interface AppDeps {
   db: Database.Database;
+  uploadDir: string;
   isProd?: boolean;
 }
 
-export function createApp({ db, isProd = false }: AppDeps) {
+export function createApp({ db, uploadDir, isProd = false }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
@@ -19,11 +20,7 @@ export function createApp({ db, isProd = false }: AppDeps) {
   });
 
   app.use("/auth", createAuthRouter(db, isProd));
-
-  // Temporary Phase 1 protected stub; replaced by the documents router in Phase 2.
-  app.get("/documents", requireUser(db), (_req, res) => {
-    res.json({ documents: [] });
-  });
+  app.use("/documents", createDocumentsRouter(db, uploadDir));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     console.error("Unhandled API error:", err instanceof Error ? err.message : "unknown");

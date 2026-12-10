@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDatabase } from "./db/index.js";
@@ -5,7 +7,7 @@ import { createApp } from "./app.js";
 
 describe("GET /health", () => {
   const db = openDatabase(":memory:");
-  const app = createApp({ db });
+  const app = createApp({ db, uploadDir: path.join(os.tmpdir(), "docvault-health-test") });
   let server: ReturnType<typeof app.listen>;
   let baseUrl: string;
 
