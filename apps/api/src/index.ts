@@ -1,8 +1,10 @@
 import { getConfig } from "./config.js";
+import { openDatabase } from "./db/index.js";
 import { createApp } from "./app.js";
 
 const config = getConfig();
-const app = createApp();
+const db = openDatabase(config.DATABASE_PATH);
+const app = createApp({ db, isProd: config.NODE_ENV === "production" });
 
 app.listen(config.PORT, () => {
   console.log(`API listening on http://localhost:${config.PORT} (${config.NODE_ENV})`);

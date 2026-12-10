@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function HomePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
@@ -13,6 +15,28 @@ export default function HomePage() {
           grounded strictly in your own files with exact source citations, or
           a clear refusal when the answer isn&apos;t there.
         </p>
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            href="/signup"
+            className="rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            Create account
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-800 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            Sign in
+          </Link>
+          <Link
+            href="/documents"
+            className="rounded-lg px-4 py-2.5 text-sm font-medium text-stone-600 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            Documents →
+          </Link>
+        </div>
+
         <div className="mt-6 flex flex-wrap gap-3 text-sm text-stone-500">
           <span className="rounded-md bg-stone-100 px-3 py-1.5">
             Strict per-user isolation

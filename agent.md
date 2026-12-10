@@ -41,8 +41,8 @@ Constraints from the brief:
 | DB | SQLite via `better-sqlite3` | Zero ops, easy to reason about at take-home scale |
 | File storage | Local disk under `data/uploads/<user_id>/<doc_id>/` | Simple; note S3 as the production swap |
 | Vector store / Search | SQLite BLOB embeddings (TS cosine) + SQLite `FTS5` keyword index (RRF hybrid) | Zero ops; handles both semantic & exact-ID queries |
-| Embeddings | OpenAI `text-embedding-3-small` behind one interface | Cheap, good quality |
-| LLM | Anthropic Claude API behind one interface | Grounded answering with citations |
+| Embeddings | Google Gemini `gemini-embedding-001` behind one interface | Single API key, fast, low cost |
+| LLM | Google Gemini `gemini-2.5-flash` behind one interface | Grounded answering with citations, fast |
 | PDF parsing | `pdfjs-dist` (`getTextContent()` with `(x, y)` row/column clustering) | Preserves page numbers and multi-column/table layout |
 | DOCX | `mammoth` (to Markdown/HTML) | Keeps headings and tables |
 | API Proxy | Next.js `rewrites` proxying `/api/*` to Express | Keeps `httpOnly`, `sameSite=lax` cookies same-origin in dev & prod |

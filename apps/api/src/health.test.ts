@@ -1,9 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openDatabase } from "./db/index.js";
 import { createApp } from "./app.js";
 
 describe("GET /health", () => {
-  const app = createApp();
+  const db = openDatabase(":memory:");
+  const app = createApp({ db });
   let server: ReturnType<typeof app.listen>;
   let baseUrl: string;
 
@@ -19,6 +21,7 @@ describe("GET /health", () => {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+    db.close();
   });
 
   it("returns { ok: true }", async () => {

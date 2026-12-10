@@ -21,14 +21,28 @@ const configSchema = z
     SESSION_SECRET: z
       .string()
       .min(16, "SESSION_SECRET must be at least 16 characters"),
-    EMBEDDING_PROVIDER: z.enum(["openai", "mock"]).default("openai"),
-    LLM_PROVIDER: z.enum(["anthropic", "mock"]).default("anthropic"),
+    EMBEDDING_PROVIDER: z.enum(["gemini", "openai", "mock"]).default("gemini"),
+    LLM_PROVIDER: z.enum(["gemini", "anthropic", "mock"]).default("gemini"),
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
+    GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
     OPENAI_API_KEY: z.string().optional(),
     ANTHROPIC_API_KEY: z.string().optional(),
     OPENAI_EMBEDDING_MODEL: z.string().min(1).default("text-embedding-3-small"),
     ANTHROPIC_MODEL: z.string().min(1).default("claude-sonnet-4-6"),
   })
   .superRefine((data, ctx) => {
+    if (
+      (data.EMBEDDING_PROVIDER === "gemini" || data.LLM_PROVIDER === "gemini") &&
+      !data.GEMINI_API_KEY?.trim()
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["GEMINI_API_KEY"],
+        message:
+          "GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini or LLM_PROVIDER=gemini",
+      });
+    }
     if (data.EMBEDDING_PROVIDER === "openai" && !data.OPENAI_API_KEY?.trim()) {
       ctx.addIssue({
         code: "custom",
