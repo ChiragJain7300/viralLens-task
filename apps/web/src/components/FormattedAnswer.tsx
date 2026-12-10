@@ -18,13 +18,84 @@ interface FormattedAnswerProps {
   onSelectCitation?: (n: number) => void;
 }
 
+interface ListNode {
+  text: string;
+  ordered: boolean;
+  children: ListNode[];
+}
+
 type Block =
   | { type: "heading"; level: 1 | 2 | 3; text: string }
   | { type: "paragraph"; text: string }
   | { type: "blockquote"; text: string }
-  | { type: "list"; ordered: boolean; items: string[] }
+  | { type: "list"; ordered: boolean; items: ListNode[] }
   | { type: "code"; lang: string; code: string }
   | { type: "table"; headers: string[]; rows: string[][] };
+
+const LIST_LINE_RE = /^([ \t]*)(?:([-*•])|(\d+[.)]))\s+(.+)$/;
+
+function parseListBlock(
+  lines: string[],
+  startIdx: number,
+): { block: Extract<Block, { type: "list" }>; nextIdx: number } {
+  const rawItems: Array<{ indent: number; ordered: boolean; text: string }> = [];
+  let i = startIdx;
+
+  while (i < lines.length) {
+    const match = lines[i].match(LIST_LINE_RE);
+    if (match) {
+      rawItems.push({
+        indent: match[1].replace(/\t/g, "  ").length,
+        ordered: Boolean(match[3]),
+        text: match[4].trim(),
+      });
+      i++;
+      continue;
+    }
+    // Keep loose Markdown lists together across a single blank line if the list continues.
+    if (
+      lines[i].trim() === "" &&
+      i + 1 < lines.length &&
+      LIST_LINE_RE.test(lines[i + 1])
+    ) {
+      i++;
+      continue;
+    }
+    break;
+  }
+
+  const rootItems: ListNode[] = [];
+  const stack: Array<{ indent: number; items: ListNode[] }> = [
+    { indent: rawItems[0]?.indent ?? 0, items: rootItems },
+  ];
+
+  for (const item of rawItems) {
+    while (stack.length > 1 && item.indent < stack[stack.length - 1].indent) {
+      stack.pop();
+    }
+
+    const top = stack[stack.length - 1];
+    if (item.indent > top.indent && top.items.length > 0) {
+      const parent = top.items[top.items.length - 1];
+      stack.push({ indent: item.indent, items: parent.children });
+    }
+
+    stack[stack.length - 1].items.push({
+      text: item.text,
+      ordered: item.ordered,
+      children: [],
+    });
+  }
+
+  return {
+    block: {
+      type: "list",
+      ordered: rawItems[0]?.ordered ?? false,
+      items: rootItems,
+    },
+    nextIdx: i,
+  };
+}
 
 function isTableRow(line: string): boolean {
   const trimmed = line.trim();
@@ -103,29 +174,10 @@ function parseMarkdownBlocks(markdown: string): Block[] {
       continue;
     }
 
-    const ulMatch = line.match(/^\s*[-*•]\s+(.+)$/);
-    if (ulMatch) {
-      const items: string[] = [];
-      while (i < lines.length) {
-        const m = lines[i].match(/^\s*[-*•]\s+(.+)$/);
-        if (!m) break;
-        items.push(m[1].trim());
-        i++;
-      }
-      blocks.push({ type: "list", ordered: false, items });
-      continue;
-    }
-
-    const olMatch = line.match(/^\s*\d+[.)]\s+(.+)$/);
-    if (olMatch) {
-      const items: string[] = [];
-      while (i < lines.length) {
-        const m = lines[i].match(/^\s*\d+[.)]\s+(.+)$/);
-        if (!m) break;
-        items.push(m[1].trim());
-        i++;
-      }
-      blocks.push({ type: "list", ordered: true, items });
+    if (LIST_LINE_RE.test(line)) {
+      const { block, nextIdx } = parseListBlock(lines, i);
+      blocks.push(block);
+      i = nextIdx;
       continue;
     }
 
@@ -136,8 +188,7 @@ function parseMarkdownBlocks(markdown: string): Block[] {
       !lines[i].trim().startsWith("```") &&
       !/^#{1,3}\s+/.test(lines[i]) &&
       !lines[i].trim().startsWith(">") &&
-      !/^\s*[-*•]\s+/.test(lines[i]) &&
-      !/^\s*\d+[.)]\s+/.test(lines[i]) &&
+      !LIST_LINE_RE.test(lines[i]) &&
       !(
         i + 1 < lines.length &&
         isTableRow(lines[i]) &&
@@ -223,6 +274,43 @@ function renderInline(
   return nodes;
 }
 
+function renderListTree(
+  items: ListNode[],
+  ordered: boolean,
+  depth: number,
+  validCitations: Set<number>,
+  onSelectCitation?: (n: number) => void,
+): ReactNode {
+  const ListTag = ordered ? "ol" : "ul";
+  const markerClass = ordered
+    ? "list-decimal"
+    : depth === 0
+      ? "list-disc"
+      : depth === 1
+        ? "list-[circle]"
+        : "list-[square]";
+  const spacingClass =
+    depth === 0 ? "space-y-2 pl-5" : "mt-1.5 space-y-1 pl-5 text-stone-700";
+
+  return (
+    <ListTag className={`${markerClass} ${spacingClass}`}>
+      {items.map((item, idx) => (
+        <li key={idx}>
+          <span>{renderInline(item.text, validCitations, onSelectCitation)}</span>
+          {item.children.length > 0 &&
+            renderListTree(
+              item.children,
+              item.children[0].ordered,
+              depth + 1,
+              validCitations,
+              onSelectCitation,
+            )}
+        </li>
+      ))}
+    </ListTag>
+  );
+}
+
 export function FormattedAnswer({
   content,
   citations,
@@ -283,20 +371,16 @@ export function FormattedAnswer({
         }
 
         if (block.type === "list") {
-          const ListTag = block.ordered ? "ol" : "ul";
-          const listStyle = block.ordered ? "list-decimal" : "list-disc";
           return (
-            <ListTag
-              key={idx}
-              style={animStyle}
-              className={`${listStyle} space-y-1.5 pl-5 ${animClass}`}
-            >
-              {block.items.map((item, itemIdx) => (
-                <li key={itemIdx}>
-                  {renderInline(item, validCitations, onSelectCitation)}
-                </li>
-              ))}
-            </ListTag>
+            <div key={idx} style={animStyle} className={animClass}>
+              {renderListTree(
+                block.items,
+                block.ordered,
+                0,
+                validCitations,
+                onSelectCitation,
+              )}
+            </div>
           );
         }
 

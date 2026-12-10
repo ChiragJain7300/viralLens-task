@@ -247,11 +247,11 @@ describe("grounded chat with citations and refusal path", () => {
     expect(mixed.citations[0].n).toBe(1);
 
     const markdownList = verifyGroundedAnswer(
-      "Based on your documents:\n\n* **Portfolio** [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
+      "Based on your documents:\n\n* **Portfolio** [1]\n  * **Type:** Website [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
       hits,
     );
     expect(markdownList.answer).toBe(
-      "Based on your documents:\n\n* **Portfolio** [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
+      "Based on your documents:\n\n* **Portfolio** [1]\n  * **Type:** Website [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
     );
   });
 });
