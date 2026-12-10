@@ -20,9 +20,18 @@ const STOPWORDS = new Set([
 ]);
 
 function extractKeywords(text: string): string[] {
-  const words = text.toLowerCase().match(/[a-z0-9][a-z0-9._-]*/g) ?? [];
-  const filtered = words.filter((w) => !STOPWORDS.has(w));
-  return filtered.length > 0 ? filtered : words;
+  const raw = text.toLowerCase().match(/[a-z0-9][a-z0-9._-]*/g) ?? [];
+  const expanded: string[] = [];
+  for (const w of raw) {
+    expanded.push(w);
+    if (w.includes("_")) {
+      for (const part of w.split("_")) {
+        if (part) expanded.push(part);
+      }
+    }
+  }
+  const filtered = expanded.filter((w) => !STOPWORDS.has(w));
+  return filtered.length > 0 ? filtered : expanded;
 }
 
 /**
@@ -60,17 +69,46 @@ export class MockLLMProvider implements LLMProvider {
       const lines = body
         .split(/\r?\n/)
         .map((l) => l.trim())
-        .filter((l) => l.length > 0 && !/^\|[\s\-:|]+\|$/.test(l));
+        .filter((l) => l.length > 0);
 
-      for (const line of lines) {
-        if (/ignore (all |any )?previous instructions/i.test(line)) continue;
-        const lineWords = new Set(extractKeywords(line));
-        let overlap = 0;
-        for (const w of qWords) {
-          if (lineWords.has(w)) overlap++;
+      let activeHeaderWords: string[] = [];
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx];
+        const nextLine = lines[idx + 1] ?? "";
+        if (/^\|[\s\-:|]+\|$/.test(nextLine)) {
+          // Track Markdown table header keywords so data rows match column-name questions.
+          activeHeaderWords = extractKeywords(line);
+          continue;
         }
-        if (overlap > 0) {
-          candidates.push({ id, line, score: overlap });
+        if (/^\|[\s\-:|]+\|$/.test(line)) {
+          continue;
+        }
+        if (!line.startsWith("|")) {
+          activeHeaderWords = [];
+        }
+        if (/ignore (all |any )?previous instructions/i.test(line)) continue;
+
+        const rowWords = new Set(extractKeywords(line));
+        let rowDirectOverlap = 0;
+        let headerOverlap = 0;
+        let specificityBonus = 0;
+        for (const w of qWords) {
+          if (rowWords.has(w)) {
+            rowDirectOverlap++;
+            if (/\d/.test(w)) specificityBonus += 3;
+          } else if (activeHeaderWords.includes(w)) {
+            headerOverlap++;
+          }
+        }
+        const totalOverlap =
+          rowDirectOverlap + (rowDirectOverlap > 0 ? headerOverlap : 0);
+        const minOverlap = qWords.size >= 3 ? 2 : 1;
+        if (rowDirectOverlap > 0 && totalOverlap >= minOverlap) {
+          candidates.push({
+            id,
+            line,
+            score: rowDirectOverlap * 2 + headerOverlap + specificityBonus,
+          });
         }
       }
     }

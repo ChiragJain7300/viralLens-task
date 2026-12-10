@@ -1,0 +1,4 @@
+invoice_id,vendor,amount_usd,due_date,status
+INV-2026-408,DataVault,$3200,2026-04-15,Paid
+INV-2026-409,CloudScale,$12450,2026-04-30,Pending
+INV-2026-410,NetOps,$1850,2026-05-10,Pending
