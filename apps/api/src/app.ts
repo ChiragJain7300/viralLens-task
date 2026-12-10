@@ -2,18 +2,21 @@ import express, { type NextFunction, type Request, type Response } from "express
 import cookieParser from "cookie-parser";
 import type Database from "better-sqlite3";
 import { createAuthRouter } from "./auth/routes.js";
+import { createChatRouter } from "./chat/routes.js";
 import { createDocumentsRouter } from "./documents/routes.js";
 import { IngestTracker } from "./ingest/index.js";
 import {
   MockEmbeddingProvider,
   type EmbeddingProvider,
 } from "./providers/embeddings.js";
+import { MockLLMProvider, type LLMProvider } from "./providers/llm.js";
 
 export interface AppDeps {
   db: Database.Database;
   uploadDir: string;
   isProd?: boolean;
   embeddingProvider?: EmbeddingProvider;
+  llmProvider?: LLMProvider;
   ingestTracker?: IngestTracker;
 }
 
@@ -22,6 +25,7 @@ export function createApp({
   uploadDir,
   isProd = false,
   embeddingProvider = new MockEmbeddingProvider(),
+  llmProvider = new MockLLMProvider(),
   ingestTracker = new IngestTracker(),
 }: AppDeps) {
   const app = express();
@@ -37,6 +41,7 @@ export function createApp({
     "/documents",
     createDocumentsRouter(db, uploadDir, embeddingProvider, ingestTracker),
   );
+  app.use("/chat", createChatRouter(db, embeddingProvider, llmProvider));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     console.error("Unhandled API error:", err instanceof Error ? err.message : "unknown");

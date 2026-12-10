@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -10,6 +9,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { AppHeader } from "../../components/AppHeader";
 
 interface UserInfo {
   id: string;
@@ -242,12 +242,6 @@ export default function DocumentsPage() {
     }
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  }
-
   if (loading) {
     return (
       <main className="mx-auto flex min-h-screen max-w-4xl items-center justify-center px-6">
@@ -270,23 +264,7 @@ export default function DocumentsPage() {
 
   return (
     <div className="min-h-screen bg-stone-50">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
-          <Link href="/" className="text-base font-semibold text-stone-950">
-            DocVault
-          </Link>
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-stone-600">{user.email}</span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+      <AppHeader email={user.email} />
 
       <main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
         <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
