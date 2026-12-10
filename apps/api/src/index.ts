@@ -9,11 +9,14 @@ const db = openDatabase(config.DATABASE_PATH);
 const embeddingProvider = createEmbeddingProvider(config);
 const llmProvider = createLLMProvider(config);
 
+const cookieSecure =
+  config.NODE_ENV === "production" && config.WEB_ORIGIN.startsWith("https://");
+
 const app = createApp({
   db,
   uploadDir: config.UPLOAD_DIR,
   webOrigin: config.WEB_ORIGIN,
-  isProd: config.NODE_ENV === "production",
+  isProd: cookieSecure,
   embeddingProvider,
   llmProvider,
 });
