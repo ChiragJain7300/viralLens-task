@@ -201,11 +201,13 @@ export async function runEvaluation(options?: {
       const citationValid = c.expectedRefusal ? isRefusal : citationTagsValid;
       const refusalCorrect = c.expectedRefusal ? isRefusal : !isRefusal;
 
+      const normalizeNum = (s: string) =>
+        s.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, "$1");
       const hasExpected =
         !c.expectedSubstring ||
-        response.answer
-          .toLowerCase()
-          .includes(c.expectedSubstring.toLowerCase());
+        normalizeNum(response.answer).includes(
+          normalizeNum(c.expectedSubstring),
+        );
       const hasForbidden =
         Boolean(c.forbiddenSubstring) &&
         response.answer
