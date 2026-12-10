@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 interface UserInfo {
   id: string;
@@ -17,6 +24,9 @@ interface DocumentItem {
   mime: string;
   size: number;
   status: string;
+  chunkCount: number;
+  warnings: string[];
+  errorMessage: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -30,11 +40,26 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case "ready":
+      return "bg-emerald-50 text-emerald-800 border border-emerald-200";
+    case "failed":
+      return "bg-red-50 text-red-800 border border-red-200";
+    case "queued":
+    case "processing":
+      return "bg-amber-50 text-amber-800 border border-amber-200";
+    default:
+      return "bg-stone-100 text-stone-700";
+  }
+}
+
 export default function DocumentsPage() {
   const router = useRouter();
   const fileInputId = useId();
   const fileHelpId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
 
   const [user, setUser] = useState<UserInfo | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
@@ -43,11 +68,25 @@ export default function DocumentsPage() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [replacingTargetId, setReplacingTargetId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     kind: "error" | "success";
     text: string;
   } | null>(null);
+
+  const fetchDocuments = useCallback(async () => {
+    const docsRes = await fetch("/api/documents", { cache: "no-store" });
+    if (docsRes.status === 401) {
+      router.replace("/login");
+      return null;
+    }
+    if (!docsRes.ok) {
+      throw new Error("Could not load your documents.");
+    }
+    const docsData = (await docsRes.json()) as { documents: DocumentItem[] };
+    return docsData.documents;
+  }, [router]);
 
   useEffect(() => {
     let active = true;
@@ -64,17 +103,10 @@ export default function DocumentsPage() {
           return;
         }
         const meData = (await meRes.json()) as { user: UserInfo };
-
-        const docsRes = await fetch("/api/documents", { cache: "no-store" });
-        if (!docsRes.ok) {
-          if (active) setLoadError("Could not load your documents.");
-          return;
-        }
-        const docsData = (await docsRes.json()) as { documents: DocumentItem[] };
-
-        if (active) {
+        const docs = await fetchDocuments();
+        if (active && docs) {
           setUser(meData.user);
-          setDocuments(docsData.documents);
+          setDocuments(docs);
         }
       } catch {
         if (active) setLoadError("Network error while loading documents.");
@@ -87,18 +119,27 @@ export default function DocumentsPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [fetchDocuments, router]);
 
-  async function handleUpload(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  const hasPending = documents.some(
+    (d) => d.status === "queued" || d.status === "processing",
+  );
+
+  useEffect(() => {
+    if (!hasPending) return;
+    const timer = setInterval(() => {
+      void fetchDocuments()
+        .then((docs) => {
+          if (docs) setDocuments(docs);
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [hasPending, fetchDocuments]);
+
+  async function submitFile(file: File, targetDocId?: string) {
     setStatusMessage(null);
-
-    if (!selectedFile) {
-      setStatusMessage({ kind: "error", text: "Select a file before uploading." });
-      fileInputRef.current?.focus();
-      return;
-    }
-    if (selectedFile.size > MAX_FILE_BYTES) {
+    if (file.size > MAX_FILE_BYTES) {
       setStatusMessage({
         kind: "error",
         text: "File exceeds the 25 MB size limit.",
@@ -109,14 +150,16 @@ export default function DocumentsPage() {
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append("file", selectedFile);
+      formData.append("file", file);
 
-      const res = await fetch("/api/documents", {
-        method: "POST",
-        body: formData,
-      });
+      const endpoint = targetDocId
+        ? `/api/documents/${targetDocId}/replace`
+        : "/api/documents";
+
+      const res = await fetch(endpoint, { method: "POST", body: formData });
       const data = (await res.json().catch(() => ({}))) as {
         document?: DocumentItem;
+        replaced?: boolean;
         error?: string;
       };
 
@@ -132,12 +175,16 @@ export default function DocumentsPage() {
         return;
       }
 
-      setDocuments((prev) => [data.document!, ...prev]);
+      const docs = await fetchDocuments();
+      if (docs) setDocuments(docs);
+
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setStatusMessage({
         kind: "success",
-        text: `Uploaded ${data.document.name}.`,
+        text: data.replaced
+          ? `Replacing previous version with ${data.document.name}…`
+          : `Uploaded ${data.document.name}. Indexing chunks…`,
       });
     } catch {
       setStatusMessage({
@@ -146,7 +193,18 @@ export default function DocumentsPage() {
       });
     } finally {
       setUploading(false);
+      setReplacingTargetId(null);
     }
+  }
+
+  async function handleUpload(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedFile) {
+      setStatusMessage({ kind: "error", text: "Select a file before uploading." });
+      fileInputRef.current?.focus();
+      return;
+    }
+    await submitFile(selectedFile);
   }
 
   async function handleDelete(doc: DocumentItem) {
@@ -245,6 +303,8 @@ export default function DocumentsPage() {
               </label>
               <p id={fileHelpId} className="mt-1 text-xs text-stone-500">
                 Supported formats: PDF, DOCX, TXT, MD, CSV (max 25 MB).
+                Uploading a file with the same name replaces the previous
+                version.
               </p>
               <input
                 ref={fileInputRef}
@@ -285,6 +345,23 @@ export default function DocumentsPage() {
               </div>
             )}
           </form>
+
+          <input
+            ref={replaceInputRef}
+            type="file"
+            accept={ALLOWED_ACCEPT}
+            className="sr-only"
+            aria-label="Choose replacement file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file && replacingTargetId) {
+                void submitFile(file, replacingTargetId);
+              } else {
+                setReplacingTargetId(null);
+              }
+            }}
+          />
         </section>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -302,34 +379,68 @@ export default function DocumentsPage() {
           ) : (
             <ul className="mt-4 divide-y divide-stone-200">
               {documents.map((doc) => (
-                <li
-                  key={doc.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-3.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-stone-900">
-                      {doc.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-stone-500">
-                      {doc.ext.toUpperCase()} · {formatBytes(doc.size)} ·{" "}
-                      <span>{new Date(doc.createdAt).toLocaleString()}</span>
-                    </p>
+                <li key={doc.id} className="py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-stone-900">
+                        {doc.name}
+                      </p>
+                      <p className="mt-0.5 text-xs text-stone-500">
+                        {doc.ext.toUpperCase()} · {formatBytes(doc.size)} ·{" "}
+                        {doc.chunkCount}{" "}
+                        {doc.chunkCount === 1 ? "chunk" : "chunks"} · Updated{" "}
+                        {new Date(doc.updatedAt).toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusBadgeClass(doc.status)}`}
+                      >
+                        {doc.status}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={uploading || deletingId === doc.id}
+                        aria-label={`Replace ${doc.name}`}
+                        onClick={() => {
+                          setReplacingTargetId(doc.id);
+                          replaceInputRef.current?.click();
+                        }}
+                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === doc.id}
+                        aria-label={`Delete ${doc.name}`}
+                        onClick={() => handleDelete(doc)}
+                        className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingId === doc.id ? "Deleting..." : "Delete"}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">
-                      {doc.status}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={deletingId === doc.id}
-                      aria-label={`Delete ${doc.name}`}
-                      onClick={() => handleDelete(doc)}
-                      className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {deletingId === doc.id ? "Deleting..." : "Delete"}
-                    </button>
-                  </div>
+                  {doc.errorMessage && (
+                    <p className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-800">
+                      {doc.errorMessage}
+                    </p>
+                  )}
+
+                  {doc.warnings.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {doc.warnings.map((w, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-900"
+                        >
+                          {w}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
