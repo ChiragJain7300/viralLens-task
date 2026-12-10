@@ -160,7 +160,8 @@ function renderInline(
   validCitations: Set<number>,
   onSelectCitation?: (n: number) => void,
 ): ReactNode[] {
-  const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[(\d+)\])/g;
+  const tokenRegex =
+    /(`[^`]+`|\*\*[^\s*](?:[^*]*[^\s*])?\*\*|\*[^\s*](?:[^*]*[^\s*])?\*|\[(\d+)\])/g;
   const nodes: ReactNode[] = [];
   let lastIdx = 0;
   let key = 0;

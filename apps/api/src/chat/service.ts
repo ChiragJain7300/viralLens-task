@@ -82,8 +82,9 @@ export function verifyGroundedAnswer(
   );
 
   const cleanedAnswer = normalizedAnswer
-    .replace(/\s{2,}/g, " ")
-    .replace(/\s+([.,;!?])/g, "$1")
+    .replace(/(\S)[ \t]{2,}/g, "$1 ")
+    .replace(/[ \t]+([.,;!?])/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (validIndices.size === 0 || !cleanedAnswer) {
     return { answer: REFUSAL_MESSAGE, citations: [] };

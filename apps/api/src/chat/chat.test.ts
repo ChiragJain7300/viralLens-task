@@ -245,5 +245,13 @@ describe("grounded chat with citations and refusal path", () => {
     expect(mixed.answer).toBe("Warranty lasts 2 years [1].");
     expect(mixed.citations).toHaveLength(1);
     expect(mixed.citations[0].n).toBe(1);
+
+    const markdownList = verifyGroundedAnswer(
+      "Based on your documents:\n\n* **Portfolio** [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
+      hits,
+    );
+    expect(markdownList.answer).toBe(
+      "Based on your documents:\n\n* **Portfolio** [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
+    );
   });
 });
