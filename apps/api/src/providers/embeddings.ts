@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { AppConfig } from "../config.js";
+import { postProviderJson } from "./http.js";
 
 export type EmbedTaskType = "document" | "query";
 
@@ -83,31 +84,20 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
       const batch = texts.slice(i, i + EMBED_BATCH_SIZE);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:batchEmbedContents`;
 
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": this.apiKey,
-        },
-        body: JSON.stringify({
+      const data = await postProviderJson<{
+        embeddings?: Array<{ values?: number[] }>;
+      }>(
+        "Gemini embedding",
+        url,
+        { "x-goog-api-key": this.apiKey },
+        {
           requests: batch.map((text) => ({
             model: `models/${this.model}`,
             content: { parts: [{ text }] },
             taskType: geminiTask,
           })),
-        }),
-      });
-
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new Error(
-          `Gemini embedding error (${res.status}): ${body.slice(0, 200)}`,
-        );
-      }
-
-      const data = (await res.json()) as {
-        embeddings?: Array<{ values?: number[] }>;
-      };
+        },
+      );
       if (!data.embeddings || data.embeddings.length !== batch.length) {
         throw new Error("Unexpected Gemini embedding response shape");
       }
@@ -136,25 +126,14 @@ export class OpenAIEmbeddingProvider implements EmbeddingProvider {
 
     for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
       const batch = texts.slice(i, i + EMBED_BATCH_SIZE);
-      const res = await fetch("https://api.openai.com/v1/embeddings", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify({ model: this.model, input: batch }),
-      });
-
-      if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new Error(
-          `OpenAI embedding error (${res.status}): ${body.slice(0, 200)}`,
-        );
-      }
-
-      const data = (await res.json()) as {
+      const data = await postProviderJson<{
         data?: Array<{ index: number; embedding: number[] }>;
-      };
+      }>(
+        "OpenAI embedding",
+        "https://api.openai.com/v1/embeddings",
+        { authorization: `Bearer ${this.apiKey}` },
+        { model: this.model, input: batch },
+      );
       if (!data.data || data.data.length !== batch.length) {
         throw new Error("Unexpected OpenAI embedding response shape");
       }

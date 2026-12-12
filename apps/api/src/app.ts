@@ -13,6 +13,7 @@ import {
   type EmbeddingProvider,
 } from "./providers/embeddings.js";
 import { MockLLMProvider, type LLMProvider } from "./providers/llm.js";
+import { ProviderError } from "./providers/http.js";
 
 export interface AppDeps {
   db: Database.Database;
@@ -83,6 +84,11 @@ export function createApp({
   app.use("/chat", chatLimiter, createChatRouter(db, embeddingProvider, llmProvider));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof ProviderError) {
+      console.error("Upstream provider error:", err.message);
+      res.status(err.status).json({ error: err.userMessage });
+      return;
+    }
     console.error("Unhandled API error:", err instanceof Error ? err.message : "unknown");
     res.status(500).json({ error: "Internal server error" });
   });

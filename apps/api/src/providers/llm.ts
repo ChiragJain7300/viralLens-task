@@ -1,4 +1,5 @@
 import type { AppConfig } from "../config.js";
+import { postProviderJson } from "./http.js";
 
 export const REFUSAL_MESSAGE = "I couldn't find that in your documents.";
 
@@ -136,13 +137,15 @@ export class GeminiLLMProvider implements LLMProvider {
   }): Promise<string> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": this.apiKey,
-      },
-      body: JSON.stringify({
+    const data = await postProviderJson<{
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    }>(
+      "Gemini LLM",
+      url,
+      { "x-goog-api-key": this.apiKey },
+      {
         systemInstruction: { parts: [{ text: input.system }] },
         contents: input.messages.map((m) => ({
           role: m.role === "assistant" ? "model" : "user",
@@ -151,19 +154,8 @@ export class GeminiLLMProvider implements LLMProvider {
         generationConfig: {
           temperature: 0.1,
         },
-      }),
-    });
-
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(`Gemini LLM error (${res.status}): ${body.slice(0, 200)}`);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
+      },
+    );
 
     const text =
       data.candidates?.[0]?.content?.parts
@@ -186,14 +178,16 @@ export class AnthropicLLMProvider implements LLMProvider {
     system: string;
     messages: LLMMessage[];
   }): Promise<string> {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
+    const data = await postProviderJson<{
+      content?: Array<{ type: string; text?: string }>;
+    }>(
+      "Anthropic LLM",
+      "https://api.anthropic.com/v1/messages",
+      {
         "x-api-key": this.apiKey,
         "anthropic-version": "2023-06-01",
       },
-      body: JSON.stringify({
+      {
         model: this.model,
         max_tokens: 1024,
         temperature: 0.1,
@@ -202,19 +196,8 @@ export class AnthropicLLMProvider implements LLMProvider {
           role: m.role,
           content: m.content,
         })),
-      }),
-    });
-
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new Error(
-        `Anthropic LLM error (${res.status}): ${body.slice(0, 200)}`,
-      );
-    }
-
-    const data = (await res.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-    };
+      },
+    );
     const text =
       data.content
         ?.filter((c) => c.type === "text")

@@ -205,6 +205,8 @@ export default function ChatPage() {
         error?: string;
       };
       if (!res.ok || !data.answer) {
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticUser.id));
+        setQuestion(trimmed);
         setError(data.error ?? "Failed to get an answer.");
         return;
       }
@@ -225,6 +227,8 @@ export default function ChatPage() {
       ]);
       void loadConversations();
     } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticUser.id));
+      setQuestion(trimmed);
       setError("Network error while sending question.");
     } finally {
       setSending(false);

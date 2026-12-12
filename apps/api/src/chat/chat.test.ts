@@ -12,6 +12,7 @@ import {
   REFUSAL_MESSAGE,
   type LLMProvider,
 } from "../providers/llm.js";
+import { postProviderJson, ProviderError } from "../providers/http.js";
 import { verifyGroundedAnswer } from "./service.js";
 
 async function signupAndGetCookie(
@@ -253,5 +254,89 @@ describe("grounded chat with citations and refusal path", () => {
     expect(markdownList.answer).toBe(
       "Based on your documents:\n\n* **Portfolio** [1]\n  * **Type:** Website [1]\n* **LinkedIn** [1]\n* **GitHub** [1]",
     );
+  });
+
+  it("maps upstream busy/rate-limit errors to 503/429 instead of 500 Internal server error", async () => {
+    const busyDb = openDatabase(":memory:");
+    const busyTracker = new IngestTracker();
+    const busyApp = createApp({
+      db: busyDb,
+      uploadDir,
+      ingestTracker: busyTracker,
+      embeddingProvider: new MockEmbeddingProvider(),
+      llmProvider: {
+        name: "busy-test",
+        async complete() {
+          throw new ProviderError(
+            503,
+            "The AI model is temporarily busy or unavailable. Please try again in a few seconds.",
+            "Gemini LLM error (503): overloaded",
+          );
+        },
+      },
+    });
+    const busyServer = await new Promise<ReturnType<typeof busyApp.listen>>(
+      (resolve) => {
+        const s = busyApp.listen(0, "127.0.0.1", () => resolve(s));
+      },
+    );
+    const port = (busyServer.address() as AddressInfo).port;
+    const url = `http://127.0.0.1:${port}`;
+
+    try {
+      const user = await signupAndGetCookie(url, "busy@example.com");
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob(["Warranty lasts 2 years."], { type: "text/plain" }),
+        "warranty.txt",
+      );
+      await fetch(`${url}/documents`, {
+        method: "POST",
+        headers: { cookie: user.cookie },
+        body: form,
+      });
+      await busyTracker.waitForIdle();
+
+      const res = await fetch(`${url}/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: user.cookie },
+        body: JSON.stringify({ question: "How long does the warranty last?" }),
+      });
+      expect(res.status).toBe(503);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toMatch(/temporarily busy/i);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        busyServer.close((err) => (err ? reject(err) : resolve()));
+      });
+      busyDb.close();
+    }
+  });
+
+  it("retries transient 503 provider responses before succeeding", async () => {
+    let attempts = 0;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      attempts++;
+      if (attempts === 1) {
+        return new Response("overloaded", { status: 503 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+
+    try {
+      const out = await postProviderJson<{ ok: boolean }>(
+        "TestProvider",
+        "https://example.invalid/v1",
+        {},
+        { hello: "world" },
+        [1],
+      );
+      expect(out).toEqual({ ok: true });
+      expect(attempts).toBe(2);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
