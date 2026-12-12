@@ -80,6 +80,17 @@ Upload (PDF/DOCX/TXT/MD/CSV)
 4. **External provider data retention:** Sending chunks to hosted embedding/LLM APIs leaves local disk boundaries; sensitive deployments should use enterprise zero-retention agreements or self-hosted models.
 5. **Parser edge cases & brute-force scaling:** Malformed DOCX/PDF streams can throw parser errors (caught per document with `status = 'failed'`), and loading per-user embeddings in JS slows down once a single user accumulates tens of thousands of chunks.
 
+## Places Where the AI Was Wrong (and How I Caught It)
+
+1. **Calling `doc.destroy()` on `pdfjs-dist` (`Phase 3`)**
+   The AI wrote `await doc.destroy()` inside the `finally` block to clean up parsed PDFs. When I ran the parser against the take-home PDF itself (`ViralLens_Take-Home__Chat_With_Your_Documents.pdf`), it crashed immediately with `TypeError: doc.destroy is not a function` because `pdfjs-dist` v6 puts `destroy()` on the `loadingTask`, not on the resolved document object. I fixed it by keeping a reference to `loadingTask` and calling `await loadingTask.destroy()` instead.
+
+2. **Breaking multi-line table rows in PDFs (`Phase 3`)**
+   The first table detector only grouped lines that sat directly next to another multi-column line. That fell apart on the `Stack` row on page 1 of the brief PDF, where the word "Stack" is vertically centered next to a two-line cell on the right. Looking at the raw `(x, y)` coordinates showed three single-segment lines stacked between the `Deadline` and `AI tools` rows, so the detector split the table in half. I replaced that logic with vertical whitespace gutter detection (`findColumnBounds`) and merged short wrapped continuation lines back into the active row, then added a test directly on page 1 of the brief PDF.
+
+3. **Returning a table header on a 1-word keyword collision (`Phase 7`)**
+   In the cross-user eval case, User A asked about User B's `"CEO annual bonus target and severance"`. User A didn't have that document, so it should have refused. Instead, `npm run eval` failed with `| Severity | Response Target | [1]` because FTS5 matched the single word `"target"` inside User A's unrelated `vendor-sla.docx`, and `MockLLMProvider` treated any single-word overlap as enough to answer. I updated the mock scorer to ignore raw table header lines, use column headers only as context for data rows, weight numeric/ID tokens higher, and require at least two matching keywords on multi-word questions so weak single-word hits fall back to a refusal.
+
 ## Eval results
 
 Run via `npm run eval` (10 fixture & adversarial cases across a PDF with tables, DOCX with tables, CSV, Markdown with prompt injection, v1→v2 replacement, multi-turn follow-up, cross-user isolation, and out-of-document refusal):
