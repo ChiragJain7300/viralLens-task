@@ -14,11 +14,12 @@ RUN npm ci
 COPY apps/api/src ./apps/api/src
 COPY apps/web/src ./apps/web/src
 
+ENV API_PROXY_TARGET=http://127.0.0.1:4000
+
 RUN npm run build && mkdir -p /app/data/uploads
 
 ENV NODE_ENV=production
 ENV PORT=4000
-ENV API_PROXY_TARGET=http://127.0.0.1:4000
 ENV DATABASE_PATH=/app/data/app.db
 ENV UPLOAD_DIR=/app/data/uploads
 
